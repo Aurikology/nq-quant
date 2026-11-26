@@ -23,37 +23,57 @@ The pattern is a mechanical rule set for "inverted fair value gaps": three-bar p
 | Multiple testing | `quant/stats.py` | Probabilistic and **deflated Sharpe ratio** (Bailey and Lopez de Prado): the chance the best of N variants beats what luck alone gives, adjusted for skew and fat tails. The expected-maximum term matches a 20,000-run simulation within 3% |
 | Meta-labeling | `quant/metalabel.py` | A second model (logistic regression, gradient-boosted trees) decides whether to take each mechanical setup from features known at the order. **Walk-forward by year with purging and an embargo**; the lift over taking every setup gets a session-block bootstrap CI and the result is deflated for every variant tried |
 
-## Latest result (5m structure, 1m fills, 2026-09-15 to 2026-10-13)
+## Latest result: seven years (5m structure, 1m fills, 2019-01 to 2026-11)
+
+Dukascopy NAS100 one-minute bars (3.44M), resampled to 5m for the boxes, with fills on the 1m bars. Default rules, every Asia, NY AM and NY PM session.
 
 | Metric | Value |
 |---|---|
-| Sessions replayed | 62 (13,651 bars) |
-| Trades | 11 |
-| Win rate | 9.1% |
-| Mean R per trade | +4.71, **95% bootstrap CI [−1.19, +16.44]** |
-| Profit factor | 2.94 |
-| Permutation test vs. 500 random-entry runs | p = 0.036 |
-| Max drawdown | $3,521 (breached the 2% trailing limit on 2026-09-22) |
+| Sessions replayed | 7,330 over 2,859 days |
+| Trades | 1,003 |
+| Win rate | 5.7% (941 stops, 27 targets, 35 closed at session end) |
+| Mean R per trade, after costs | **−0.50, 95% bootstrap CI [−0.74, −0.21]** |
+| Profit factor | 0.68 |
+| Permutation test vs. 500 random-entry runs | p = 0.66 (random entries: −0.44R) |
+| Years with a positive mean R | 1 of 8 (2024, +0.04) |
 
-**Reading it honestly:** the permutation test says the entry timing beats chance at the 5% level. The confidence interval still includes zero, though, and one large winner carries the result. Eleven trades is not enough evidence. The next step is a longer sample from exported multi-year data (`--csv`), not more parameter tuning.
+**Reading it honestly:** this replaces a one-month result (11 trades, +4.71R, p = 0.036) that the README warned was too small to trust. With 90 times the trades the edge is gone: the confidence interval sits below zero and the detector does no better than random entries at the same times. The cause is visible in the trades. The median stop is **2.65 points**, about ten ticks behind the box, and one-minute noise plus a tick of slippage takes out 94% of entries. On a stop that tight, a tick of slippage and the commission turn each loss into a median −1.18R. That is the problem the trader's own "minimum 3-point stop" rule (below) was written for. The data is a CFD on the index, not the CME contract, so treat the level as approximate; the conclusion does not depend on a few points of basis.
 
-## Live-rule ablation (1m bars, 2026-09-14 to 2026-11-13)
+## Live-rule ablation: seven years (1m bars, 2019-01 to 2026-11)
 
 The Judas-swing replay (`quant/judas.py`) with the exit a trader uses live: half off at 2R, stop to entry, the rest under a stop trailed behind confirmed swings. "Live" adds the five entry filters a discretionary trader wrote down between 2026-10-27 and 2026-11-06: minimum 3-point stop, stop at least half the median range of the last 5 bars, market structure already pointing the trade's way, no open opposing gap of 10+ points before 2R, and cancel the order if 2R prints before the fill.
 
-| Run (59,385 bars) | Trades | Total R | Mean R | 95% CI, session bootstrap |
+| Run (3.44M bars, 2,859 days) | Trades | Total R | Mean R | 95% CI, session bootstrap |
 |---|---|---|---|---|
-| No filters | 37 | −13.08 | −0.35 | [−0.89, +0.39] |
-| All live filters | 3 | −3.12 | −1.04 | too few trades |
-| Live, without cancel-before-fill | 11 | −2.25 | −0.20 | [−1.04, +0.68] |
-| Live, without any one of the other four | 3 | −3.12 | −1.04 | unchanged |
-| No filters + entry inside a 5m gap | 3 | −3.29 | −1.10 | too few trades |
-| No filters + entry inside a 15m gap | 8 | −3.25 | −0.41 | [−1.08, +0.61] |
-| No filters + low-resistance target | 7 | −4.04 | −0.58 | [−1.08, +0.65] |
+| No filters | 2,144 | −510.8 | −0.24 | [−0.32, −0.15] |
+| All live filters | 93 | −21.8 | −0.24 | [−0.52, +0.09] |
+| Live, without the minimum 3-point stop | 194 | −60.8 | −0.31 | [−0.51, −0.10] |
+| Live, without stop vs. recent range | 212 | −80.6 | −0.38 | [−0.57, −0.17] |
+| Live, without structure agreement | 94 | −22.9 | −0.24 | [−0.53, +0.06] |
+| Live, without the opposing-gap check | 93 | −21.8 | −0.24 | unchanged |
+| Live, without cancel-before-fill | 303 | −6.2 | **−0.02** | [−0.20, +0.17] |
+| No filters + entry inside a 5m gap | 303 | −114.3 | −0.38 | [−0.55, −0.20] |
+| No filters + entry inside a 15m gap | 345 | −117.2 | −0.34 | [−0.50, −0.17] |
+| No filters + low-resistance target | 514 | −128.6 | −0.25 | [−0.40, −0.09] |
+| No filters + 5m gap + low-resistance target | 74 | −17.2 | −0.23 | [−0.58, +0.15] |
 
-**Reading it honestly:** written down as code, the live rules remove 92% of setups, and no version shows an edge. The cancel-before-fill rule is the only one that changes this sample; the other four overlap. The trader's discretionary paper results come from judgement this code does not capture, such as higher-timeframe gaps and target quality, and this table measures that gap rather than assuming it away. The two rules most often credited for the hand-traded results (enter inside a higher-timeframe gap; only target liquidity with no open opposing gap in the way) were coded and tested too. Neither recovers an edge on this sample; each cuts the setups to a handful. The target is a sample of **200+ trades** from multi-year exported 1m data (`--csv`) before any of these numbers mean much.
+Deflated over these 11 runs, the best (live without cancel-before-fill) has DSR 0.02.
 
-Speed (same machine, identical trades): two weeks of 1m bars went from 1.6 s to 0.3 s per replay with the sparse table. On two months of the 7-year data (73,560 bars) a replay went from 293.6 s to 80.3 s with the streaming pool index and to 29.0 s with O(log n) FVG tracking, **10x overall**, same 44 trades.
+**Reading it honestly:** this replaces a two-month run of 37 trades that could not separate anything from zero. On seven years the unfiltered setup clearly loses. The two stop rules do real work: dropping either one makes the live set lose more, which fits the 2.65-point median stop in the IFVG result above. Cancel-before-fill is the opposite: it throws away the trades that were working, and without it the live set is roughly flat (−0.02R, CI straddling zero). Structure agreement and the opposing-gap check barely change anything once the others apply. The two rules most often credited for the hand-traded results, entering inside a higher-timeframe gap and targeting low-resistance liquidity, make the unfiltered setup worse, not better, as coded here. Nothing in the table reaches the +0.42R of the hand-traded benchmark below; the coded rules at best break even.
+
+Speed (same machine, identical trades): the full seven-year ablation above, 11 replays of 3.44M bars, takes 32 minutes on 4 workers. Two weeks of 1m bars went from 1.6 s to 0.3 s per replay with the sparse table. On two months of the 7-year data (73,560 bars) a replay went from 293.6 s to 80.3 s with the streaming pool index and to 29.0 s with O(log n) FVG tracking, **10x overall**, same 44 trades.
+
+## Meta-labeling on the seven-year setups
+
+`python -m quant metalabel` on the 2,144 unfiltered setups: walk-forward by year (2021 to 2026 tested, each year trained only on earlier years, purged and embargoed), 1,579 setups tested out of sample.
+
+| Taken out of sample | Setups | Mean R | 95% CI, sessions | Lift vs. taking all, 95% CI | DSR |
+|---|---|---|---|---|---|
+| All setups | 1,579 | −0.23 | [−0.33, −0.13] | | |
+| Logistic regression | 769 | −0.10 | [−0.24, +0.04] | **[+0.02, +0.23]** | 0.02 |
+| Gradient-boosted trees | 712 | −0.09 | [−0.23, +0.04] | **[+0.03, +0.24]** | 0.02 |
+
+**Reading it honestly:** the second model does find signal. Its AUC is 0.53 to 0.63 by year, and it halves the loss per trade with a lift interval clear of zero. A filter on a losing setup is still a losing setup, though: what it keeps does not make money, and the deflated Sharpe says so. The useful conclusion is where to look next, in the features the model leans on, not that the setup is tradeable.
 
 ## Discretionary benchmark: 312 hand-replayed trades (NQ, 2019 to 2026)
 
@@ -78,12 +98,13 @@ python -m quant fetch --interval 5m      # and --interval 1m for fills
 python -m quant backtest                 # writes data/backtests/latest.json
 python -m quant sweep                    # in-sample pick, out-of-sample report
 python -m quant judas                    # live-rule ablation on 1m bars; writes judas-latest.json
-python -m quant judas --csv <1m csv> --workers 2   # any 1m OHLC CSV, e.g. Dukascopy (epoch-ms timestamps)
+python -m quant judas --csv <1m csv> --workers 4   # any 1m OHLC CSV, e.g. Dukascopy; 7 years takes ~32 min
+python -m quant backtest --csv <5m csv> --exec-csv <1m csv>   # 5m boxes resampled from the same 1m bars
 python -m quant metalabel                # walk-forward meta-labeling of the judas report's setups
 python -m quant journal --csv <export> --exclude-final <balance>   # score hand-replayed trades
 python -m quant coverage --exclude-final <balance>   # how many hand trades the detector also finds
 python -m quant bench --csv <1m csv>     # old vs new algorithm timings; asserts equal output first
-python -m pytest quant/tests             # 184 tests; the parity tests need Node 24+
+python -m pytest quant/tests             # 187 tests; the parity tests need Node 24+
 ```
 
 Pulled out of a larger private trading-journal project, where the same rule files drive a desktop app.
