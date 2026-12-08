@@ -42,8 +42,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .config import DATA, TICK_SIZE
-from .liquidity import Pool, PoolIndex, find_fvgs, find_pools, htf_bias, swing_pivots
+from .config import TICK_SIZE
+from .liquidity import Pool, PoolIndex, find_fvgs, htf_bias, swing_pivots
 from .market import cache_path, read_csv
 from .stats import deflated_sharpe, sharpe
 
@@ -614,7 +614,6 @@ def ablation(b: pd.DataFrame | None = None, path: str | None = None, days: int |
             b = _load_window(path, days)
         _WORKER_BARS = b
         rows = [_one(n, p) for n, p in cfgs]
-    live = Params.live()
     rs = {row["name"]: np.array(row.pop("_r")) for row in rows}
     srs = [sharpe(r) for r in rs.values()]
     best = max((k for k in rs if rs[k].size >= 2), key=lambda k: sharpe(rs[k]), default=None)
