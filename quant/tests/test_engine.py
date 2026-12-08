@@ -3,7 +3,6 @@ cannot be trusted without: it never reads a bar after the plan deadline, and eve
 passes core/plan.js.
 """
 
-from datetime import date
 
 import numpy as np
 import pandas as pd

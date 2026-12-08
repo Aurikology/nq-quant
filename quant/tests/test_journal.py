@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from quant.journal import link_sessions, load_fxreplay, score, sessions
+from quant.journal import load_fxreplay, score, sessions
 
 
 def export(rows, tmp_path):

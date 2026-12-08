@@ -93,7 +93,7 @@ def walk_forward(d: pd.DataFrame) -> dict:
         folds = []
         for year, tr, te in splits(d):
             m = make().fit(X[tr], d.loc[tr, "y"])
-            p_tr, p_te = m.predict_proba(X[tr])[:, 1], m.predict_proba(X[te])[:, 1]
+            p_te = m.predict_proba(X[te])[:, 1]
             base = d.loc[tr, "y"].mean()
             take[te] = p_te > base
             tested[te] = True
@@ -143,8 +143,10 @@ def _lift_ci(d: pd.DataFrame, tested: np.ndarray, take: np.ndarray, boot: int = 
     keys = (x["date"] + x["session"]).to_numpy()
     uk = np.unique(keys)
     r = x["r"].to_numpy()
-    s_all = np.array([r[keys == k].sum() for k in uk]); n_all = np.array([(keys == k).sum() for k in uk])
-    s_tk = np.array([r[(keys == k) & tk].sum() for k in uk]); n_tk = np.array([((keys == k) & tk).sum() for k in uk])
+    s_all = np.array([r[keys == k].sum() for k in uk])
+    n_all = np.array([(keys == k).sum() for k in uk])
+    s_tk = np.array([r[(keys == k) & tk].sum() for k in uk])
+    n_tk = np.array([((keys == k) & tk).sum() for k in uk])
     pick = np.random.default_rng(13).integers(0, uk.size, size=(boot, uk.size))
     with np.errstate(invalid="ignore", divide="ignore"):
         lift = s_tk[pick].sum(1) / n_tk[pick].sum(1) - s_all[pick].sum(1) / n_all[pick].sum(1)

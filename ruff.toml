@@ -1,0 +1,10 @@
+# Lint gate for CI: ruff's default rule set (pyflakes + the pycodestyle errors).
+[lint]
+select = ["E4", "E7", "E9", "F"]
+# o, h, l, c are the OHLC columns everywhere in this codebase; `l` is the low, not a typo for 1.
+ignore = ["E741"]
+
+[lint.per-file-ignores]
+# The CLI wires each subcommand on one line (`b = sub.add_parser(...); common(b)`) and keeps
+# its tiny formatters inline; that reads better than spreading them out.
+"quant/__main__.py" = ["E702", "E731"]
