@@ -108,3 +108,7 @@ python -m pytest quant/tests             # 187 tests; the parity tests need Node
 ```
 
 Pulled out of a larger private trading-journal project, where the same rule files drive a desktop app.
+
+## License
+
+[MIT](LICENSE)
