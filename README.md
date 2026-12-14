@@ -6,6 +6,13 @@ A backtester for Nasdaq-100 futures (NQ) on intraday bars. It tests whether a ru
 
 The pattern is a mechanical rule set for "inverted fair value gaps": three-bar price imbalances that price later closes through. The interesting part is not the pattern. It is the machinery that tries hard **not** to fool itself about whether the pattern works.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/edge-dark.svg">
+  <img alt="Mean R per trade with 95% intervals, 2019-2026. Hand-traded on bar replay: +0.42R, interval clear of zero. Every coded rule set sits at or below zero: best live-rule variant -0.02R, with a meta-label filter -0.09R, all five live filters -0.23R, no filters -0.24R, IFVG detector -0.50R. Random entries at the same sessions: -0.44R." src="docs/img/edge-light.svg" width="100%">
+</picture>
+
+The chart is the summary of everything below: every coded version of the strategy, the same rules with a learned filter, random entries, and the trader's own hand-replayed results, each with its 95% interval. It is drawn by `python -m quant.plot_readme` from the reports the commands in [Run it](#run-it) write.
+
 ## What it does
 
 | Stage | Module | Method |
