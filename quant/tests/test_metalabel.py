@@ -6,7 +6,7 @@ import pytest
 
 pytest.importorskip("sklearn")
 
-from quant.metalabel import FEATURES, frame, splits, walk_forward  # noqa: E402
+from quant.metalabel import FEATURES, GROUPS, frame, splits, walk_forward  # noqa: E402
 
 
 def fake_trades(n=900, seed=0, signal=True):
@@ -58,3 +58,28 @@ def test_no_signal_gives_no_reliable_lift():
     for m in rep["models"].values():
         lo, hi = m["oos_taken"]["lift_vs_all_ci95"]
         assert lo < 0.15
+
+
+def test_importance_names_the_planted_feature():
+    # the planted rule is "wide stops win", so stop size must cost the most AUC when shuffled.
+    # fake_trades fixes the gap at 4 points, which makes gap / stop just 4 / stop: randomize it
+    # so stop size is the only feature that carries the signal
+    trades = fake_trades(900, signal=True)
+    rng = np.random.default_rng(1)
+    for t in trades:
+        t["gap_pts"] = float(rng.uniform(1, 20))
+    rep = walk_forward(frame(trades), repeats=5)
+    assert {f for fs in GROUPS.values() for f in fs} == set(FEATURES)
+    for name, m in rep["models"].items():
+        imp = m["importance"]
+        assert imp[0]["group"] == "stop size", (name, imp[:3])
+        assert imp[0]["auc_drop"] > 0.1 and imp[0]["folds_positive"].split("/")[0] == imp[0]["folds_positive"].split("/")[1]
+        assert all(abs(r["auc_drop"]) < 0.03 for r in imp[1:]), (name, imp[1:4])
+
+
+def test_importance_does_not_change_the_decisions():
+    d = frame(fake_trades(600, seed=5))
+    a, b = walk_forward(d, repeats=0), walk_forward(d, repeats=5)
+    for name in a["models"]:
+        assert a["models"][name]["oos_taken"] == b["models"][name]["oos_taken"]
+        assert "importance" not in a["models"][name]

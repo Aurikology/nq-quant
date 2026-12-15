@@ -98,6 +98,11 @@ def cmd_metalabel(a):
         print(f"{name}: taken {m['oos_taken']}")
         for f in m["folds"]:
             print(f"  {f}")
+        if "importance" in m:
+            print("  out-of-sample importance (AUC lost when the group is shuffled, weighted by fold size):")
+            for r in m["importance"]:
+                print(f"    {r['group']:20} {r['auc_drop']:+.4f}  folds {r['fold_min']:+.4f} to {r['fold_max']:+.4f}"
+                      f"  positive in {r['folds_positive']}")
 
 
 def cmd_journal(a):

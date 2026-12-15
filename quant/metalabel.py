@@ -26,6 +26,15 @@ FEATURES = ("long", "s_asia", "s_ny_am", "s_ny_pm", "k_pd_pw", "k_session", "k_e
             "gap_over_risk", "obstacles", "target_r", "htf_agree", "sweep_to_fill_min", "hour")
 
 
+# Features that encode one thing are shuffled together, so a one-hot block is not scored column
+# by column (shuffling one session flag alone makes impossible rows, not a missing feature).
+GROUPS = {"side": ("long",), "session": ("s_asia", "s_ny_am", "s_ny_pm"),
+          "sweep kind": ("k_pd_pw", "k_session", "k_eq"), "stop size": ("log_risk",),
+          "gap / stop": ("gap_over_risk",), "obstacles": ("obstacles",), "target R": ("target_r",),
+          "higher-TF agreement": ("htf_agree",), "sweep to fill": ("sweep_to_fill_min",),
+          "time of day": ("hour",)}
+
+
 def frame(trades: list[dict]) -> pd.DataFrame:
     """One row per setup: features known at the order, the label, and the R it made."""
     rows = []
@@ -82,7 +91,38 @@ def _models():
     }
 
 
-def walk_forward(d: pd.DataFrame) -> dict:
+def _perm_drops(m, X: np.ndarray, y: np.ndarray, repeats: int, rng) -> dict[str, list[float]]:
+    """AUC lost on one test fold when each feature group is shuffled across its rows: the
+    out-of-sample answer to "what does the model lean on". Fitted model, unseen rows only."""
+    from sklearn.metrics import roc_auc_score
+    base = roc_auc_score(y, m.predict_proba(X)[:, 1])
+    cols = {f: i for i, f in enumerate(FEATURES)}
+    out = {}
+    for g, feats in GROUPS.items():
+        idx = [cols[f] for f in feats]
+        drops = []
+        for _ in range(repeats):
+            Xp = X.copy()
+            Xp[:, idx] = X[rng.permutation(len(X))][:, idx]
+            drops.append(base - roc_auc_score(y, m.predict_proba(Xp)[:, 1]))
+        out[g] = drops
+    return out
+
+
+def _importance(per_fold: list[tuple[int, dict[str, list[float]]]]) -> list[dict]:
+    """Per group: mean AUC drop weighted by test size, the range of fold means, and in how many
+    folds the drop was positive. Sorted, largest drop first."""
+    w = np.array([n for n, _ in per_fold], dtype=float)
+    rows = []
+    for g in GROUPS:
+        fm = np.array([np.mean(dr[g]) for _, dr in per_fold])
+        rows.append({"group": g, "auc_drop": round(float((fm * w).sum() / w.sum()), 4),
+                     "fold_min": round(float(fm.min()), 4), "fold_max": round(float(fm.max()), 4),
+                     "folds_positive": f"{int((fm > 0).sum())}/{fm.size}"})
+    return sorted(rows, key=lambda r: -r["auc_drop"])
+
+
+def walk_forward(d: pd.DataFrame, repeats: int = 20) -> dict:
     from sklearn.metrics import roc_auc_score
     X = d[list(FEATURES)].to_numpy(dtype=float)
     out = {"setups": int(len(d)), "folds": [], "models": {}}
@@ -91,6 +131,8 @@ def walk_forward(d: pd.DataFrame) -> dict:
         take = np.zeros(len(d), dtype=bool)
         tested = np.zeros(len(d), dtype=bool)
         folds = []
+        per_fold = []
+        rng = np.random.default_rng(17)
         for year, tr, te in splits(d):
             m = make().fit(X[tr], d.loc[tr, "y"])
             p_te = m.predict_proba(X[te])[:, 1]
@@ -103,8 +145,12 @@ def walk_forward(d: pd.DataFrame) -> dict:
                           "taken": int(take[te].sum()),
                           "mean_r_all": round(float(d.loc[te, "r"].mean()), 3),
                           "mean_r_taken": round(float(d.loc[te[take[te]], "r"].mean()), 3) if take[te].any() else None})
+            if repeats and yt.nunique() == 2:
+                per_fold.append((len(te), _perm_drops(m, X[te], yt.to_numpy(), repeats, rng)))
         take_by_model[name] = take & tested
         out["models"][name] = {"folds": folds}
+        if per_fold:
+            out["models"][name]["importance"] = _importance(per_fold)
         out["tested"] = int(tested.sum())
     tested_mask = np.zeros(len(d), dtype=bool)
     for _, _, te in splits(d):
