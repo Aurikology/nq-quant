@@ -82,6 +82,18 @@ Speed (same machine, identical trades): the full seven-year ablation above, 11 r
 
 **Reading it honestly:** the second model does find signal. Its AUC is 0.53 to 0.63 by year, and it halves the loss per trade with a lift interval clear of zero. A filter on a losing setup is still a losing setup, though: what it keeps does not make money, and the deflated Sharpe says so. The useful conclusion is where to look next, in the features the model leans on, not that the setup is tradeable.
 
+**What the model leans on, out of sample.** For each test year, each group of features is shuffled across that year's setups (20 times) and the drop in AUC is recorded: a feature the model really uses costs AUC when it is scrambled. One-hot blocks such as session are shuffled together. Weighted by fold size:
+
+| Feature group | AUC lost, logistic | AUC lost, boosted trees |
+|---|---|---|
+| Stop size | +0.039 (5 of 6 years) | **+0.045** (5 of 6) |
+| Target distance, in R | +0.040 (5 of 6) | +0.019 (6 of 6) |
+| Session / time of day | **+0.054** session (6 of 6) | +0.029 time of day (5 of 6) |
+| Higher-timeframe agreement | +0.000 | +0.004 |
+| Sweep kind, side, obstacles, gap / stop | at most +0.011 | at most +0.004 |
+
+Both models agree on two features. **Stop size:** setups with a stop under 1.7 points average −0.35R, against about −0.18R above that, the same failure the 2.65-point median stop and the trader's 3-point minimum point at. **Target distance:** mid-range targets (7 to 18R away) lose least, −0.11R, and the most distant lose most, −0.35R. That relationship is not monotonic, so the next rule to encode is a cap on target distance, not a minimum. Session and time of day carry the same information two ways, and the linear model uses the session flags while the trees split on the hour. Higher-timeframe agreement and the kind of sweep contribute nothing, which matches the ablation above. Shuffling a feature that is correlated with another understates both, so read small values as "not used alone", not "useless". The decisions and the numbers in the table above are unchanged by this measurement.
+
 ## Discretionary benchmark: 312 hand-replayed trades (NQ, 2019 to 2026)
 
 The same strategy traded by hand on bar replay (FX Replay, `CME_MINI:NQ1`), 14 sessions covering stretches of 2019 to 2026. One session was dropped before scoring because it practised a different strategy (top/bottom-tick entries); none was dropped for its results. Only these summary statistics are published, not the trade rows.
