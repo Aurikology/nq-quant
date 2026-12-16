@@ -18,6 +18,7 @@ import argparse
 import itertools
 import json
 import sys
+import warnings
 from dataclasses import asdict, replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -25,7 +26,7 @@ from zoneinfo import ZoneInfo
 
 from .backtest import Costs, Market, random_control, run, session_dates, validate_plans
 from .config import DATA, TICK_SIZE, enabled_sessions, load_config, load_rules, session_window
-from .market import cache_path, read_csv, update_cache
+from .market import BarsError, cache_path, read_csv, update_cache
 from .liquidity import FVG, Pool, find_fvgs, find_pools, grade_run, pick_dol, recent_start
 from .metrics import summarize
 from .strategy import Params, build_plan
@@ -421,8 +422,12 @@ def main(argv=None):
                     help="final balances of sessions that ran a different strategy")
 
     a = ap.parse_args(argv)
-    {"fetch": cmd_fetch, "backtest": cmd_backtest, "sweep": cmd_sweep, "scan": cmd_scan,
-     "levels": cmd_levels, "judas": cmd_judas, "journal": cmd_journal, "metalabel": cmd_metalabel, "coverage": cmd_coverage, "bench": cmd_bench}[a.cmd](a)
+    warnings.showwarning = lambda message, *_: print(f"warning: {message}", file=sys.stderr)
+    try:
+        {"fetch": cmd_fetch, "backtest": cmd_backtest, "sweep": cmd_sweep, "scan": cmd_scan,
+         "levels": cmd_levels, "judas": cmd_judas, "journal": cmd_journal, "metalabel": cmd_metalabel, "coverage": cmd_coverage, "bench": cmd_bench}[a.cmd](a)
+    except (BarsError, FileNotFoundError) as e:
+        sys.exit(f"error: {e}")
 
 
 if __name__ == "__main__":

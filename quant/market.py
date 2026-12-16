@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import time as _time
 import urllib.request
+import warnings
 from pathlib import Path
 
 import pandas as pd
@@ -75,22 +76,68 @@ def update_cache(symbol: str = "NQ=F", interval: str = "5m", root: Path = MARKET
     return path, len(old), len(merged)
 
 
+class BarsError(ValueError):
+    """A bar file that can't be used. The message is meant to be shown to the user as-is."""
+
+
+def _times(t: pd.Series, path: Path) -> pd.DatetimeIndex:
+    """UTC bar times from a time column. Anything ambiguous is an error rather than a guess: a
+    wrong date or zone moves every session and still produces a plausible-looking backtest."""
+    if pd.api.types.is_numeric_dtype(t):
+        unit = "ms" if len(t) and t.abs().max() > 1e11 else "s"
+        idx = pd.DatetimeIndex(pd.to_datetime(t, unit=unit, utc=True))
+        if len(idx) and idx.min().year < 1973:
+            raise BarsError(f"{path}: time {t.iloc[0]} is not Unix seconds or milliseconds (it would be "
+                            f"{idx[0]:%Y-%m-%d}). Is it a date such as 20240108?")
+        return idx
+    s = t.astype(str).str.strip()
+    odd = s[~s.str.match(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d")]
+    if len(odd):
+        raise BarsError(f"{path}: can't read the time {odd.iloc[0]!r}. Use Unix seconds, Unix milliseconds, or "
+                        "year-first times such as 2024-01-08T14:30:00Z or 2024-01-08 09:30:00-05:00")
+    if not s.str.contains(r"(?:Z|[+-]\d\d:?\d\d)$", case=False).all():
+        warnings.warn(f"{path}: times have no UTC offset and are read as UTC. If they are New York times, every "
+                      "session is hours off: add the offset or export in UTC.", stacklevel=3)
+    try:
+        return pd.DatetimeIndex(pd.to_datetime(s, utc=True, format="ISO8601"))
+    except ValueError as e:
+        raise BarsError(f"{path}: {e}") from e
+
+
 def read_csv(path: Path, tz: str = "America/Toronto") -> pd.DataFrame:
     """Load bars from any CSV with a time column and OHLC columns (case-insensitive).
 
-    Time may be unix seconds (TradingView's default export), ISO strings with an offset, or a
-    `timestamp` column in epoch milliseconds (Dukascopy).
+    Time may be unix seconds (TradingView's default export) or milliseconds, or ISO strings with an
+    offset. Dukascopy's `timestamp` column and separate `date` and `time` columns work too.
     """
-    raw = pd.read_csv(path)
-    raw.columns = [c.strip().lower() for c in raw.columns]
+    try:
+        raw = pd.read_csv(path)
+    except pd.errors.EmptyDataError:
+        raise BarsError(f"{path} is empty") from None
+    raw.columns = [str(c).strip().lower() for c in raw.columns]
     if "time" not in raw.columns and "timestamp" in raw.columns:  # Dukascopy: epoch milliseconds
-        raw["time"] = raw["timestamp"] / 1000
-    t = raw["time"]
-    idx = pd.to_datetime(t, unit="s", utc=True) if pd.api.types.is_numeric_dtype(t) else pd.to_datetime(t, utc=True)
-    df = raw.set_index(idx)
-    if "volume" not in df.columns:
-        df["volume"] = 0
-    df = df[COLUMNS].astype(float).sort_index()
+        raw["time"] = raw["timestamp"]
+    missing = [c for c in ["time", *COLUMNS[:4]] if c not in raw.columns]
+    if missing:
+        raise BarsError(f"{path} has no {', '.join(missing)} column. The first line must name the columns: "
+                        f"time,open,high,low,close. It has: {', '.join(raw.columns)[:120]}")
+    if "date" in raw.columns and not pd.api.types.is_numeric_dtype(raw["time"]):
+        # "14:30:00" alone would be read as that time today, on every row.
+        raw["time"] = raw["date"].astype(str).str.strip() + " " + raw["time"].astype(str).str.strip()
+    if "volume" not in raw.columns:
+        raw["volume"] = 0
+    idx = _times(raw["time"], path)
+    try:
+        df = raw[COLUMNS].astype(float).set_index(idx)
+    except ValueError as e:
+        raise BarsError(f"{path}: a price is not a number ({e})") from e
+    blank = df[COLUMNS[:4]].isna().any(axis=1)
+    if blank.any():
+        warnings.warn(f"{path}: skipped {int(blank.sum())} rows with a blank price", stacklevel=2)
+        df = df[~blank]
+    if df.empty:
+        raise BarsError(f"{path} has no bars")
+    df = df.sort_index()
     df = df[~df.index.duplicated(keep="last")]
     df.index.name = "time"
     return df.tz_convert(tz)
@@ -98,8 +145,10 @@ def read_csv(path: Path, tz: str = "America/Toronto") -> pd.DataFrame:
 
 def infer_interval(df: pd.DataFrame) -> str:
     """The bar size, as the box.timeframe string a plan carries."""
+    if len(df) < 2:
+        raise BarsError("only one bar: can't tell the bar size")
     step = int(pd.Series(df.index).diff().dropna().mode().iloc[0].total_seconds())
     for name, secs in BAR_SECONDS.items():
         if secs == step:
             return "1h" if name == "60m" else name
-    raise ValueError(f"bars are {step}s apart; expected one of {sorted(set(BAR_SECONDS.values()))}")
+    raise BarsError(f"bars are {step}s apart; expected one of {sorted(set(BAR_SECONDS.values()))}")
