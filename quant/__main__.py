@@ -89,7 +89,14 @@ def cmd_coverage(a):
 
 def cmd_metalabel(a):
     from . import metalabel
-    rep = metalabel.from_report(Path(a.report))
+    path = Path(a.report)
+    if not path.exists():
+        sys.exit(f"no report at {path}; run `python -m quant judas` first")
+    try:
+        rep = metalabel.from_report(path)
+    except ValueError as e:
+        sys.exit(f"{e}. Run `python -m quant judas --csv <1m csv>` on several years of bars first; "
+                 "the Yahoo download only covers about a month.")
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "metalabel-latest.json").write_text(json.dumps(rep, indent=1, default=str), encoding="utf-8")
     print(f"{rep['setups']} setups, {rep['tested']} tested out of sample; all tested: {rep['oos_all']}")
