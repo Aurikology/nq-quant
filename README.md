@@ -17,7 +17,7 @@ The chart is the summary of everything below: every coded version of the strateg
 
 | Stage | Module | Method |
 |---|---|---|
-| Ingest | `quant/market.py` | Pulls 1m/5m bars from Yahoo's chart endpoint or any OHLC CSV. The cache only grows, so the sample outlasts the vendor's 7- and 60-day limits |
+| Ingest | `quant/market.py` | Pulls 1m/5m bars from Yahoo's chart endpoint or any OHLC CSV. The cache only grows, so the sample outlasts the vendor's limits (about a month of 1m bars, about two of 5m) |
 | Feature detection | `quant/liquidity.py`, `quant/judas.py`, `quant/signals.py` | Finds imbalances, liquidity pools and session sweeps in the series without look-ahead. A test asserts that no plan reads a bar after its deadline, and **property-based tests (Hypothesis)** scramble the bars after a random cut across hundreds of generated series and require every gap, pivot, pool and structure state before it to stay identical |
 | Strategy | `quant/strategy.py` | Turns the detected structure into an entry/stop/target plan before each session opens |
 | Replay | `quant/backtest.py` | Replays bar by bar with a deliberately pessimistic fill model: the stop wins when a bar touches both levels, stops pay slippage, and the entry bar cannot take profit |
@@ -119,12 +119,14 @@ python -m quant sweep                    # in-sample pick, out-of-sample report
 python -m quant judas                    # live-rule ablation on 1m bars; writes judas-latest.json
 python -m quant judas --csv <1m csv> --workers 4   # any 1m OHLC CSV, e.g. Dukascopy; 7 years takes ~32 min
 python -m quant backtest --csv <5m csv> --exec-csv <1m csv>   # 5m boxes resampled from the same 1m bars
-python -m quant metalabel                # walk-forward meta-labeling of the judas report's setups
+python -m quant metalabel                # walk-forward meta-labeling of the judas report's setups; needs 3+ calendar years
 python -m quant journal --csv <export> --exclude-final <balance>   # score hand-replayed trades
 python -m quant coverage --exclude-final <balance>   # how many hand trades the detector also finds
 python -m quant bench --csv <1m csv>     # old vs new algorithm timings; asserts equal output first
-python -m pytest quant/tests             # 187 tests; the parity tests need Node 24+
+python -m pytest quant/tests             # 192 tests; the parity tests need Node 24+
 ```
+
+`fetch` needs no account, but Yahoo only serves about a month of 1m bars and two months of 5m bars. That is enough to run `backtest`, `sweep` and `judas`, and far too little to judge a strategy: expect a handful of trades. The seven-year results above come from a Dukascopy 1m CSV passed with `--csv`, which is not in the repo. The README chart also needs `pip install matplotlib` and the trader's private export, so `python -m quant.plot_readme` runs only with those.
 
 Pulled out of a larger private trading-journal project, where the same rule files drive a desktop app.
 

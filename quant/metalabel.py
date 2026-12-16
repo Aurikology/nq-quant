@@ -84,8 +84,10 @@ def _models():
     from sklearn.linear_model import LogisticRegression
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
+    # scikit-learn 1.10 renamed C to alpha = 1 / C and drops C in 1.14
+    strength = {"alpha": 2.0} if "alpha" in LogisticRegression().get_params() else {"C": 0.5}
     return {
-        "logistic": lambda: make_pipeline(StandardScaler(), LogisticRegression(C=0.5, max_iter=2000)),
+        "logistic": lambda: make_pipeline(StandardScaler(), LogisticRegression(**strength, max_iter=2000)),
         "boosted_trees": lambda: HistGradientBoostingClassifier(max_depth=3, learning_rate=0.05, max_iter=150,
                                                                 l2_regularization=1.0, random_state=7),
     }
@@ -124,6 +126,10 @@ def _importance(per_fold: list[tuple[int, dict[str, list[float]]]]) -> list[dict
 
 def walk_forward(d: pd.DataFrame, repeats: int = 20) -> dict:
     from sklearn.metrics import roc_auc_score
+    if next(splits(d), None) is None:
+        years = sorted(d["fill"].dt.year.unique())
+        raise ValueError(f"{len(d)} setups in {', '.join(map(str, years))}: not enough to train on two calendar "
+                         "years and test on a later one")
     X = d[list(FEATURES)].to_numpy(dtype=float)
     out = {"setups": int(len(d)), "folds": [], "models": {}}
     take_by_model: dict[str, np.ndarray] = {}
@@ -202,6 +208,8 @@ def _lift_ci(d: pd.DataFrame, tested: np.ndarray, take: np.ndarray, boot: int = 
 
 def from_report(path: Path) -> dict:
     trades = json.loads(Path(path).read_text(encoding="utf-8"))["baseline_trades"]
+    if not trades:
+        raise ValueError("the report holds no setups")
     d = frame(trades)
     rep = walk_forward(d)
     rep["source"] = str(path)

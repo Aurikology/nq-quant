@@ -1,7 +1,7 @@
 """Historical NQ bars: fetch, cache, load.
 
 Two sources. Yahoo's chart endpoint (`NQ=F`, the continuous front month) is free and needs no key,
-but caps history by interval: 1m for about 7 days, 5m and 15m for 60 days. Every fetch is merged
+but caps history by interval: 1m for about 30 days, 5m and 15m for 60 days. Every fetch is merged
 into `data/market/<symbol>_<interval>.csv`, so the cache only grows and a sample built from weekly
 fetches gets longer than any single request allows. The second source is any CSV with
 time/open/high/low/close columns, such as a TradingView chart export of `CME_MINI:NQ1!`, which is

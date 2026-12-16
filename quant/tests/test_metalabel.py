@@ -1,5 +1,10 @@
 """quant/metalabel.py: features, purged walk-forward folds, and that the model finds planted signal."""
 
+import json
+import subprocess
+import sys
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -44,6 +49,22 @@ def test_folds_train_only_on_the_past_and_purge_overlap():
         assert (d.loc[tr, "exit"] < start - pd.Timedelta(days=1)).all()
         assert (d.loc[te, "fill"].dt.year == year).all()
         assert 100 not in tr
+
+
+def test_too_few_years_is_an_error_that_says_so():
+    d = frame(fake_trades(900))
+    with pytest.raises(ValueError, match="setups in 2019, 2020: not enough"):
+        walk_forward(d[d["fill"].dt.year <= 2020])
+
+
+@pytest.mark.parametrize("trades", [[], fake_trades(5)[:1]])
+def test_cli_explains_a_short_report_instead_of_crashing(tmp_path, trades):
+    report = tmp_path / "judas.json"
+    report.write_text(json.dumps({"baseline_trades": trades}), encoding="utf-8")
+    out = subprocess.run([sys.executable, "-m", "quant", "metalabel", "--report", str(report)],
+                         cwd=Path(__file__).resolve().parents[2], capture_output=True, text=True)
+    assert out.returncode == 1
+    assert "several years" in out.stderr and "Traceback" not in out.stderr
 
 
 def test_planted_signal_is_found_out_of_sample():
