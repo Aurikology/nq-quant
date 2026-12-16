@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One good month, seven bad years: testing a trading strategy</title>
+<meta name="description" content="A trading strategy made +4.71 R a trade in its first month of testing and lost money over seven years. Slide through the real trades and see how small samples mislead.">
+<link rel="icon" href="data:,">
+<style>
+  :root { --bg:#fff; --ink:#191919; --ink2:#5f5f5f; --grid:#e7e7e7; --accent:#257de0; --rest:#8c8c8c; color-scheme:light dark; }
+  @media (prefers-color-scheme:dark) { :root { --bg:#111214; --ink:#efefef; --ink2:#a3a3a3; --grid:#2c2d30; --accent:#338ced; --rest:#858585; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:820px; margin:0 auto; padding:48px 20px 64px; }
+  h1 { font-size:clamp(26px,5vw,36px); line-height:1.2; letter-spacing:-.015em; margin:0 0 12px; text-wrap:balance; }
+  h2 { font-size:21px; margin:52px 0 6px; } p { margin:0 0 14px; max-width:66ch; } .sub { color:var(--ink2); } .small { font-size:14px; } a { color:var(--accent); }
+  svg { display:block; width:100%; height:auto; overflow:visible; } svg text { fill:var(--ink2); font-size:13px; } svg .v { fill:var(--ink); font-variant-numeric:tabular-nums; }
+  .legend { display:flex; flex-wrap:wrap; gap:6px 20px; font-size:14px; margin:14px 0 8px; } .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:7px; vertical-align:-1px; }
+  label { display:block; font-size:16px; margin:18px 0 4px; } input[type=range] { width:100%; height:30px; accent-color:var(--accent); } input:focus-visible, summary:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:16px; margin:16px 0; } .stats b { display:block; font-size:26px; font-weight:650; } .stats span { font-size:14px; color:var(--ink2); }
+  .row { display:grid; grid-template-columns:minmax(0,290px) 1fr; gap:4px 16px; align-items:center; padding:5px 0; font-size:15px; } .row.hand { font-weight:650; }
+  @media (max-width:620px) { .row { grid-template-columns:1fr; gap:0; } }
+  #tip { position:fixed; pointer-events:none; background:var(--ink); color:var(--bg); font-size:13px; padding:6px 10px; border-radius:6px; opacity:0; max-width:240px; }
+  footer { margin-top:52px; padding-top:16px; border-top:1px solid var(--grid); font-size:14px; color:var(--ink2); }
+</style>
+</head>
+<body>
+<main>
+  <h1>One month of testing said +4.71 R a trade. Seven years said −0.50 R.</h1>
+  <p class="sub">I turned a Nasdaq futures trading pattern into code and tested it. The <a href="https://github.com/Aurikology/nq-quant/commit/284cfca">first test</a> had one month of data and 11 trades, and it looked excellent. Seven years of data gave 1,003 trades, and the profit was gone. (1 R is the amount risked on one trade.)</p>
+
+  <h2>How a losing strategy looks good</h2>
+  <p>These are all 1,003 trades from the seven-year backtest. Choose how many trades in a row a test would cover. Each point is the result you would have reported if your test had started on that date.</p>
+  <label for="n" id="nlab">Trades in the test</label>
+  <input id="n" type="range" min="0" max="100" value="0">
+  <div class="legend"><span><i style="background:var(--accent)"></i>Looks profitable</span><span><i style="background:var(--rest)"></i>Looks like a loss</span></div>
+  <div id="win"></div>
+  <div class="stats" aria-live="polite">
+    <div><b id="s1"></b><span>of these tests look profitable</span></div>
+    <div><b id="s2"></b><span>per trade in the luckiest one</span></div>
+    <div><b>−0.50 R</b><span>per trade over all 1,003</span></div>
+  </div>
+  <p class="sub small">Most trades lose a little and a few win a lot, so a short test depends on whether it happens to catch a big winner. Tests that start close together share most of their trades.</p>
+
+  <h2>How the versions compare</h2>
+  <p>Average result per trade after costs. The line is the range the true average plausibly sits in (a 95% interval). Only results whose whole line is above zero are evidence of a real edge.</p>
+  <div id="rows"></div>
+  <p class="sub small">For random entries, the line shows where 95% of the random runs landed. The number of trades is in brackets.</p>
+  <p><strong>No coded version clears zero.</strong> The same strategy traded by hand on replayed charts does, but that is a target to aim for, not proof. The trader may remember how a period went, and chose which periods to replay.</p>
+
+  <footer>Data: Nasdaq-100 one-minute bars from Dukascopy, January 2019 to November 2026. The first month used Yahoo data. The <a href="https://github.com/Aurikology/nq-quant#readme">README</a> covers the method, the costs and what each filter did. This is a software project, not trading advice.</footer>
+</main>
+<div id="tip" role="status"></div>
+<script type="module">
+const $ = (id) => document.getElementById(id), tip = $("tip");
+const D = await (await fetch("data.json")).json();
+const r = D.trades.map((t) => t[1]), cum = [0]; r.forEach((v) => cum.push(cum.at(-1) + v));
+const sgn = (v, d = 2) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d);
+const day = (s) => new Date(s + "T12:00").toLocaleDateString("en", { month: "short", year: "numeric" });
+const size = () => Math.round(11 * (800 / 11) ** ($("n").value / 100));
+const nice = (span) => { const p = 10 ** Math.floor(Math.log10(span / 4)); return [1, 2, 5, 10].map((k) => k * p).find((s) => span / s <= 6); };
+
+function windows() {
+  const n = size(), m = []; for (let i = 0; i + n <= r.length; i++) m.push((cum[i + n] - cum[i]) / n);
+  const W = Math.max(320, $("win").clientWidth), H = 280, L = 44, T = 12, B = 30;
+  const step = nice(Math.max(...m, 0.1) - Math.min(...m, -0.6)), hi = Math.ceil(Math.max(...m, 0.1) / step) * step, lo = Math.floor(Math.min(...m, -0.6) / step) * step;
+  const x = (i) => L + i / (r.length - 1) * (W - L - 6), y = (v) => T + (hi - v) / (hi - lo) * (H - T - B), dp = step < 0.1 ? 2 : step < 1 ? 1 : 0;
+  let s = "";
+  for (let k = Math.round(lo / step); k <= Math.round(hi / step); k++) { const v = k * step; s += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(${k ? "--grid" : "--ink2"})"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${k ? sgn(v, dp) : "0"}</text>`; }
+  let last = "", lastX = -99;
+  D.trades.forEach(([d], i) => { const Y = d.slice(0, 4); if (Y !== last) { last = Y; if (x(i) - lastX > 34) { lastX = x(i); s += `<text x="${x(i)}" y="${H - 6}">${Y}</text>`; } } });
+  m.forEach((v, i) => { s += `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.2" fill="var(${v > 0 ? "--accent" : "--rest"})"/>`; });
+  s += `<circle id="dot" r="5" fill="none" stroke="var(--ink)" stroke-width="2" opacity="0"/>`;
+  $("win").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Average R per trade of every run of ${n} trades in a row, by start date">${s}</svg>`;
+  const good = m.filter((v) => v > 0).length / m.length;
+  $("nlab").innerHTML = `Trades in the test: <strong>${n}</strong>`;
+  $("s1").textContent = good === 0 ? "None" : good < 0.01 ? "Under 1%" : `${Math.round(good * 100)}%`;
+  $("s2").textContent = `${sgn(Math.max(...m))} R`;
+  const svg = $("win").firstChild, dot = $("dot");
+  svg.onpointermove = (e) => {
+    const b = svg.getBoundingClientRect(), i = Math.max(0, Math.min(m.length - 1, Math.round(((e.clientX - b.left) / b.width * W - L) / (W - L - 6) * (r.length - 1))));
+    dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(m[i])); dot.setAttribute("opacity", 1);
+    tip.textContent = `${day(D.trades[i][0])} to ${day(D.trades[i + n - 1][0])}: ${sgn(m[i])} R a trade`;
+    tip.style.opacity = 1; tip.style.left = Math.max(8, Math.min(e.clientX + 14, innerWidth - 250)) + "px"; tip.style.top = e.clientY + 16 + "px";
+  };
+  svg.onpointerleave = () => { tip.style.opacity = 0; dot.setAttribute("opacity", 0); };
+}
+
+const PLAIN = [[/Coded, best live-rule variant/, "Coded, best set of rules"], [/Coded \+ meta-label filter, out of sample/, "Coded, with a machine-learning filter"], [/Coded, all five live filters/, "Coded, all five filters"], [/Coded Judas swing, no filters/, "Coded, no filters"], [/Coded IFVG detector/, "Coded, the first version (above)"], [/Random entries, same sessions \((\d+) runs\)/, "Random entries ($1 runs)"], [/Hand-traded on bar replay/, "Traded by hand on replay"]];
+function rows() {
+  const lo = -0.8, hi = 0.8;
+  $("rows").innerHTML = D.rows.map((q) => {
+    const label = PLAIN.reduce((s, [a, b]) => s.replace(a, b), q.label), W = 440, x = (v) => (v - lo) / (hi - lo) * (W - 70), c = q.kind === "hand" ? "--accent" : "--rest";
+    return `<div class="row ${q.kind}"><div>${label}</div><svg viewBox="0 0 ${W} 26" role="img" aria-label="${sgn(q.mean)} R, from ${sgn(q.lo)} to ${sgn(q.hi)}"><line x1="${x(0)}" x2="${x(0)}" y1="-6" y2="32" stroke="var(--ink2)"/><line x1="${x(q.lo)}" x2="${x(q.hi)}" y1="13" y2="13" stroke="var(${c})" stroke-width="3" stroke-linecap="round" ${q.kind === "random" ? 'stroke-dasharray="2 6"' : ""}/><circle cx="${x(q.mean)}" cy="13" r="5.5" fill="var(${c})" stroke="var(--bg)" stroke-width="2"/><text class="v" x="${Math.max(x(q.hi), x(0)) + 10}" y="18" style="font-size:14px">${sgn(q.mean)} R</text></svg></div>`;
+  }).join("");
+}
+$("n").oninput = windows; windows(); rows();
+let width = innerWidth; addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidth; windows(); } });
+</script>
+</body>
+</html>

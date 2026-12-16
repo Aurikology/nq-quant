@@ -11,6 +11,8 @@ The pattern is a mechanical rule set for "inverted fair value gaps": three-bar p
   <img alt="Mean R per trade with 95% intervals, 2019-2026. Hand-traded on bar replay: +0.42R, interval clear of zero. Every coded rule set sits at or below zero: best live-rule variant -0.02R, with a meta-label filter -0.09R, all five live filters -0.23R, no filters -0.24R, IFVG detector -0.50R. Random entries at the same sessions: -0.44R." src="docs/img/edge-light.svg" width="100%">
 </picture>
 
+**[See how short tests mislead, on this backtest's own trades](https://aurikology.github.io/nq-quant/).**
+
 The chart is the summary of everything below: every coded version of the strategy, the same rules with a learned filter, random entries, and the trader's own hand-replayed results, each with its 95% interval. It is drawn by `python -m quant.plot_readme` from the reports the commands in [Run it](#run-it) write.
 
 ## What it does
@@ -53,11 +55,11 @@ The Judas-swing replay (`quant/judas.py`) with the exit a trader uses live: half
 | Run (3.44M bars, 2,859 days) | Trades | Total R | Mean R | 95% CI, session bootstrap |
 |---|---|---|---|---|
 | No filters | 2,144 | −510.8 | −0.24 | [−0.32, −0.15] |
-| All live filters | 93 | −21.8 | −0.24 | [−0.52, +0.09] |
+| All live filters | 93 | −21.8 | −0.23 | [−0.52, +0.09] |
 | Live, without the minimum 3-point stop | 194 | −60.8 | −0.31 | [−0.51, −0.10] |
 | Live, without stop vs. recent range | 212 | −80.6 | −0.38 | [−0.57, −0.17] |
 | Live, without structure agreement | 94 | −22.9 | −0.24 | [−0.53, +0.06] |
-| Live, without the opposing-gap check | 93 | −21.8 | −0.24 | unchanged |
+| Live, without the opposing-gap check | 93 | −21.8 | −0.23 | unchanged |
 | Live, without cancel-before-fill | 303 | −6.2 | **−0.02** | [−0.20, +0.17] |
 | No filters + entry inside a 5m gap | 303 | −114.3 | −0.38 | [−0.55, −0.20] |
 | No filters + entry inside a 15m gap | 345 | −117.2 | −0.34 | [−0.50, −0.17] |
@@ -123,12 +125,12 @@ python -m quant metalabel                # walk-forward meta-labeling of the jud
 python -m quant journal --csv <export> --exclude-final <balance>   # score hand-replayed trades
 python -m quant coverage --exclude-final <balance>   # how many hand trades the detector also finds
 python -m quant bench --csv <1m csv>     # old vs new algorithm timings; asserts equal output first
-python -m pytest quant/tests             # 213 tests; the parity tests need Node 24+
+python -m pytest quant/tests             # 216 tests; the parity tests need Node 24+
 ```
 
 `fetch` needs no account, but Yahoo only serves about a month of 1m bars and two months of 5m bars. That is enough to run `backtest`, `sweep` and `judas`, and far too little to judge a strategy: expect a handful of trades. A CSV needs named columns `time,open,high,low,close`. `time` can be Unix seconds or milliseconds, or year-first dates with an offset (`2024-01-08 09:30:00-05:00`); separate `date` and `time` columns also work. Times without an offset are read as UTC, with a warning, and ambiguous dates such as `01/08/2024` are refused.
 
-The seven-year results above come from a Dukascopy 1m CSV passed with `--csv`, which is not in the repo. The README chart also needs `pip install matplotlib` and the trader's private export, so `python -m quant.plot_readme` runs only with those.
+The seven-year results above come from a Dukascopy 1m CSV passed with `--csv`, which is not in the repo. The README chart also needs `pip install matplotlib` and the trader's private export, so `python -m quant.plot_readme` and `python -m quant.site_data` (the results page's data) run only with those.
 
 Pulled out of a larger private trading-journal project, where the same rule files drive a desktop app.
 
