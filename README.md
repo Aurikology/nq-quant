@@ -123,10 +123,12 @@ python -m quant metalabel                # walk-forward meta-labeling of the jud
 python -m quant journal --csv <export> --exclude-final <balance>   # score hand-replayed trades
 python -m quant coverage --exclude-final <balance>   # how many hand trades the detector also finds
 python -m quant bench --csv <1m csv>     # old vs new algorithm timings; asserts equal output first
-python -m pytest quant/tests             # 192 tests; the parity tests need Node 24+
+python -m pytest quant/tests             # 213 tests; the parity tests need Node 24+
 ```
 
-`fetch` needs no account, but Yahoo only serves about a month of 1m bars and two months of 5m bars. That is enough to run `backtest`, `sweep` and `judas`, and far too little to judge a strategy: expect a handful of trades. The seven-year results above come from a Dukascopy 1m CSV passed with `--csv`, which is not in the repo. The README chart also needs `pip install matplotlib` and the trader's private export, so `python -m quant.plot_readme` runs only with those.
+`fetch` needs no account, but Yahoo only serves about a month of 1m bars and two months of 5m bars. That is enough to run `backtest`, `sweep` and `judas`, and far too little to judge a strategy: expect a handful of trades. A CSV needs named columns `time,open,high,low,close`. `time` can be Unix seconds or milliseconds, or year-first dates with an offset (`2024-01-08 09:30:00-05:00`); separate `date` and `time` columns also work. Times without an offset are read as UTC, with a warning, and ambiguous dates such as `01/08/2024` are refused.
+
+The seven-year results above come from a Dukascopy 1m CSV passed with `--csv`, which is not in the repo. The README chart also needs `pip install matplotlib` and the trader's private export, so `python -m quant.plot_readme` runs only with those.
 
 Pulled out of a larger private trading-journal project, where the same rule files drive a desktop app.
 
