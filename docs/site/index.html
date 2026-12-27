@@ -21,6 +21,9 @@
   .row { display:grid; grid-template-columns:minmax(0,290px) 1fr; gap:4px 16px; align-items:center; padding:5px 0; font-size:15px; } .row.hand { font-weight:650; }
   @media (max-width:620px) { .row { grid-template-columns:1fr; gap:0; } }
   #tip { position:fixed; pointer-events:none; background:var(--ink); color:var(--bg); font-size:13px; padding:6px 10px; border-radius:6px; opacity:0; max-width:240px; }
+  textarea, input[type=number] { width:100%; background:var(--bg); color:var(--ink); border:1px solid var(--rest); border-radius:6px; padding:10px 12px; font:16px/1.5 ui-monospace,Consolas,monospace; } input[type=number] { width:110px; } textarea:focus-visible, button:focus-visible { outline:3px solid var(--accent); outline-offset:2px; }
+  button { font:inherit; min-height:44px; padding:8px 18px; border-radius:6px; border:1px solid var(--rest); background:none; color:var(--ink); cursor:pointer; } button.go { background:#1f6fc9; border-color:#1f6fc9; color:#fff; font-weight:650; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px; margin:14px 0; align-items:center; } #out { border-top:3px solid var(--ink); margin-top:20px; padding-top:14px; } #out h3 { font-size:22px; margin:0 0 6px; }
   footer { margin-top:52px; padding-top:16px; border-top:1px solid var(--grid); font-size:14px; color:var(--ink2); }
 </style>
 </head>
@@ -42,6 +45,17 @@
   </div>
   <p class="sub small">Most trades lose a little and a few win a lot, so a short test depends on whether it happens to catch a big winner. Tests that start close together share most of their trades.</p>
 
+  <h2 id="check">Check your own backtest</h2>
+  <p>Paste the result of each trade, in R or in money, after costs. The check asks whether the trades show a real edge or could be luck. It runs in your browser and your trades are not sent anywhere.</p>
+  <label for="mine">Trade results, one per line</label>
+  <textarea id="mine" rows="6" spellcheck="false" placeholder="1.5&#10;-1&#10;-1&#10;2.2"></textarea>
+  <label for="tries">How many versions did you test before choosing this one?</label>
+  <input id="tries" type="number" min="1" max="100000" value="1" inputmode="numeric">
+  <p class="sub small">Count every setting, filter and market you tried. The best of many versions looks good by luck alone.</p>
+  <div class="bar"><button class="go" id="go">Check my trades</button></div>
+  <div class="bar"><span class="sub small">Or try ours:</span><button data-n="11">Luckiest 11 in a row</button><button data-n="100">Luckiest 100 in a row</button><button data-n="1003">All 1,003</button></div>
+  <div id="out" aria-live="polite" hidden></div>
+
   <h2>How the versions compare</h2>
   <p>Average result per trade after costs. The line is the range the true average plausibly sits in (a 95% interval). Only results whose whole line is above zero are evidence of a real edge.</p>
   <div id="rows"></div>
@@ -52,6 +66,7 @@
 </main>
 <div id="tip" role="status"></div>
 <script type="module">
+import { check, parse, MIN_TRADES, MAX_TRADES } from "./check.mjs";
 const $ = (id) => document.getElementById(id), tip = $("tip");
 const D = await (await fetch("data.json")).json();
 const r = D.trades.map((t) => t[1]), cum = [0]; r.forEach((v) => cum.push(cum.at(-1) + v));
@@ -94,6 +109,35 @@ function rows() {
     return `<div class="row ${q.kind}"><div>${label}</div><svg viewBox="0 0 ${W} 26" role="img" aria-label="${sgn(q.mean)} R, from ${sgn(q.lo)} to ${sgn(q.hi)}"><line x1="${x(0)}" x2="${x(0)}" y1="-6" y2="32" stroke="var(--ink2)"/><line x1="${x(q.lo)}" x2="${x(q.hi)}" y1="13" y2="13" stroke="var(${c})" stroke-width="3" stroke-linecap="round" ${q.kind === "random" ? 'stroke-dasharray="2 6"' : ""}/><circle cx="${x(q.mean)}" cy="13" r="5.5" fill="var(${c})" stroke="var(--bg)" stroke-width="2"/><text class="v" x="${Math.max(x(q.hi), x(0)) + 10}" y="18" style="font-size:14px">${sgn(q.mean)} R</text></svg></div>`;
   }).join("");
 }
+const SAY = {
+  none: () => ["No trade results found", "Paste one number per line, such as 1.5 or -1."],
+  many: (c) => ["Too many trades for this page", `It checks up to ${MAX_TRADES.toLocaleString("en")} trades, and you pasted ${c.n.toLocaleString("en")}.`],
+  few: (c) => ["Too few trades to tell", `${c.n} ${c.n === 1 ? "trade is" : "trades are"} not enough to separate skill from luck. This check needs at least ${MIN_TRADES}, and a few hundred is better.`],
+  flat: () => ["These results can't be checked", "Every trade has the same result, so there is nothing to measure luck against."],
+  loses: () => ["These trades lost money", "The whole range for the true average is below zero. A strategy that relies on rare big winners can also look like this over a short test."],
+  luck: () => ["This could be luck", "The range for the true average includes zero, so a strategy with no edge could have produced these trades."],
+  tries: (c) => [c.tries > 1 ? "This could be the luckiest of your versions" : "This could be luck", c.tries > 1 ? `The best of ${c.tries.toLocaleString("en")} versions with no edge would often look this good.` : "The average is above zero, but not by enough once uneven wins and losses are allowed for."],
+  one: () => ["This rests on one trade", "Without the single best trade, the strategy did not make money."],
+  passes: () => ["These trades pass the check", "Luck alone is an unlikely explanation. That is not proof: test the same rules, unchanged, on data you have not looked at yet."],
+};
+function show(r, tries, skipped = []) {
+  const c = r.length > MAX_TRADES ? { n: r.length, verdict: "many" } : r.length ? check(r, tries) : { verdict: "none" };
+  const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text; if (cls) e.className = cls; return e; };
+  const [head, why] = SAY[c.verdict](c), stat = (v, t) => { const d = el("div", ""); d.append(el("b", v), el("span", t)); return d; };
+  $("out").replaceChildren(el("h3", head), el("p", why));
+  if (c.lo !== undefined) {
+    const d = Math.max(Math.abs(c.lo), Math.abs(c.hi)) < 0.1 ? 4 : 2, g = el("div", "", "stats");
+    g.append(stat(sgn(c.mean, d), `average per trade, over ${c.n.toLocaleString("en")} trades`), stat(`${sgn(c.lo, d)} to ${sgn(c.hi, d)}`, "range the true average plausibly sits in (95% interval)"), stat(sgn(c.withoutBest, d), "average without the single best trade"));
+    $("out").append(g, el("p", "The check can't see costs you left out, trades that overlap, or rules written after looking at the same data. It is a teaching tool, not trading advice.", "sub small"));
+  }
+  if (skipped.length) $("out").append(el("p", `Skipped ${skipped.length} ${skipped.length === 1 ? "item that isn't a number" : "items that aren't numbers"}: ${skipped.slice(0, 5).join(", ").slice(0, 120)}${skipped.length > 5 ? "…" : ""}`, "sub small"));
+  $("out").hidden = false;
+}
+$("go").onclick = () => { const p = parse($("mine").value); show(p.values, Math.min(100000, Math.max(1, Math.round(+$("tries").value) || 1)), p.skipped); };
+document.querySelectorAll("[data-n]").forEach((b) => { b.onclick = () => {
+  const n = Math.min(+b.dataset.n, r.length); let at = 0; for (let i = 0; i + n <= r.length; i++) if (cum[i + n] - cum[i] > cum[at + n] - cum[at]) at = i;
+  const ours = r.slice(at, at + n); $("mine").value = ours.join("\n"); $("tries").value = 1; show(ours, 1);
+}; });
 $("n").oninput = windows; windows(); rows();
 let width = innerWidth; addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidth; windows(); } });
 </script>
