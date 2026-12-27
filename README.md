@@ -13,6 +13,8 @@ The pattern is a mechanical rule set for "inverted fair value gaps": three-bar p
 
 **[See how short tests mislead, on this backtest's own trades](https://aurikology.github.io/nq-quant/).**
 
+**[Check your own backtest](https://aurikology.github.io/nq-quant/#check)** on the same page: paste your trade results and it says whether they show an edge or could be luck. It runs in the browser (`docs/site/check.mjs`) and is tested against `quant/stats.py`.
+
 The chart is the summary of everything below: every coded version of the strategy, the same rules with a learned filter, random entries, and the trader's own hand-replayed results, each with its 95% interval. It is drawn by `python -m quant.plot_readme` from the reports the commands in [Run it](#run-it) write.
 
 ## What it does
